@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="VoiceAI">
+<meta name="theme-color" content="#0a0a0f">
+<title>VoiceAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c26;
+    --border: rgba(255,255,255,0.07);
+    --accent: #7c6ff7;
+    --accent2: #b8b0ff;
+    --text: #f0f0f8;
+    --muted: #6e6e88;
+    --user-bubble: #1e1b3a;
+    --ai-bubble: #161620;
+    --red: #f04060;
+    --green: #40c080;
+    --safe: env(safe-area-inset-bottom, 0px);
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-width: 430px;
+    margin: 0 auto;
+    position: relative;
+  }
+
+  /* Header */
+  #header {
+    padding: 56px 24px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    background: linear-gradient(to bottom, var(--bg), transparent);
+    position: relative;
+    z-index: 10;
+  }
+
+  #header h1 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--text), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  #settings-btn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  #settings-btn:hover { background: var(--surface2); }
+  #settings-btn svg { width: 16px; height: 16px; opacity: 0.7; }
+
+  /* Messages */
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 20px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    scroll-behavior: smooth;
+  }
+  #messages::-webkit-scrollbar { display: none; }
+
+  .msg {
+    max-width: 82%;
+    padding: 12px 16px;
+    border-radius: 20px;
+    font-size: 15px;
+    line-height: 1.5;
+    animation: popIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: scale(0.88) translateY(6px); }
+    to   { opacity: 1; transform: scale(1)    translateY(0); }
+  }
+
+  .msg.user {
+    align-self: flex-end;
+    background: var(--user-bubble);
+    border: 1px solid rgba(124,111,247,0.2);
+    border-bottom-right-radius: 6px;
+  }
+  .msg.ai {
+    align-self: flex-start;
+    background: var(--ai-bubble);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 6px;
+  }
+
+  .msg .play-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin-top: 8px;
+    font-size: 12px; color: var(--accent2);
+    cursor: pointer; opacity: 0.8;
+    transition: opacity 0.2s;
+  }
+  .msg .play-btn:hover { opacity: 1; }
+  .msg .play-btn svg { width: 14px; height: 14px; }
+
+  .msg.typing .dots span {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    animation: bounce 1.2s infinite;
+  }
+  .msg.typing .dots span:nth-child(2) { animation-delay: 0.2s; }
+  .msg.typing .dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: translateY(0); }
+    40%           { transform: translateY(-6px); }
+  }
+
+  /* Empty state */
+  #empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    opacity: 0.35;
+    pointer-events: none;
+    padding-bottom: 80px;
+  }
+  #empty svg { width: 48px; height: 48px; }
+  #empty p { font-size: 15px; text-align: center; line-height: 1.6; color: var(--muted); }
+
+  /* Bottom bar */
+  #bottom {
+    flex-shrink: 0;
+    padding: 12px 20px calc(16px + var(--safe));
+    background: linear-gradient(to top, var(--bg) 60%, transparent);
+  }
+
+  #voice-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 28px;
+    padding: 8px 8px 8px 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: border-color 0.3s;
+  }
+  #voice-bar.listening {
+    border-color: rgba(124,111,247,0.5);
+    box-shadow: 0 0 0 3px rgba(124,111,247,0.08);
+  }
+  #voice-bar.speaking {
+    border-color: rgba(64,192,128,0.4);
+    box-shadow: 0 0 0 3px rgba(64,192,128,0.06);
+  }
+
+  #transcript-preview {
+    flex: 1;
+    font-size: 14px;
+    color: var(--muted);
+    min-height: 20px;
+    font-style: italic;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #transcript-preview.active { color: var(--text); font-style: normal; }
+
+  #mic-btn {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent);
+    color: white;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.15s, box-shadow 0.3s;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #mic-btn:active { transform: scale(0.93); }
+  #mic-btn.listening {
+    background: var(--red);
+    animation: pulse 1.5s infinite;
+  }
+  #mic-btn.loading {
+    background: var(--surface2);
+    cursor: not-allowed;
+  }
+  #mic-btn svg { width: 20px; height: 20px; }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(240,64,96,0.4); }
+    50%       { box-shadow: 0 0 0 10px rgba(240,64,96,0); }
+  }
+
+  /* Settings modal */
+  #modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 100;
+    display: flex; align-items: flex-end;
+    animation: fadeIn 0.2s;
+  }
+  @keyframes fadeIn { from { opacity: 0; } }
+  #modal-overlay.hidden { display: none; }
+
+  #modal {
+    width: 100%;
+    max-width: 430px;
+    margin: 0 auto;
+    background: var(--surface);
+    border-radius: 28px 28px 0 0;
+    padding: 24px 24px calc(24px + var(--safe));
+    animation: slideUp 0.3s cubic-bezier(0.34,1.2,0.64,1);
+  }
+  @keyframes slideUp {
+    from { transform: translateY(100%); }
+    to   { transform: translateY(0); }
+  }
+
+  #modal h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 18px; font-weight: 700;
+    margin-bottom: 20px;
+  }
+
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+  .field input, .field select {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 15px; font-family: inherit;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .field input[type="password"] { letter-spacing: 2px; }
+  .field select option { background: var(--surface2); }
+
+  #save-btn {
+    width: 100%; padding: 14px;
+    background: var(--accent);
+    color: white;
+    border: none; border-radius: 16px;
+    font-size: 16px; font-family: 'Syne', sans-serif; font-weight: 600;
+    cursor: pointer; margin-top: 8px;
+    transition: opacity 0.2s, transform 0.15s;
+  }
+  #save-btn:active { transform: scale(0.98); opacity: 0.9; }
+
+  #clear-btn {
+    width: 100%; padding: 12px;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border); border-radius: 16px;
+    font-size: 14px; font-family: inherit;
+    cursor: pointer; margin-top: 8px;
+    transition: color 0.2s;
+  }
+  #clear-btn:hover { color: var(--red); }
+
+  .drag-handle {
+    width: 36px; height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    margin: 0 auto 20px;
+  }
+
+  #status-bar {
+    font-size: 12px; text-align: center;
+    color: var(--muted); padding: 4px 0 8px;
+    min-height: 24px;
+  }
+  #status-bar.error { color: var(--red); }
+  #status-bar.ok { color: var(--green); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <h1>VoiceAI</h1>
+    <div id="settings-btn" onclick="openSettings()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </div>
+  </div>
+
+  <div id="messages">
+    <div id="empty">
+      <svg viewBox="0 0 48 48" fill="none">
+        <circle cx="24" cy="24" r="20" stroke="white" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <path d="M20 18a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0v-6z" stroke="white" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M16 24a8 8 0 0 0 16 0" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="24" y1="32" x2="24" y2="36" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      <p>Tap the mic and speak.<br>AI will respond with voice.</p>
+    </div>
+  </div>
+
+  <div id="bottom">
+    <div id="status-bar"></div>
+    <div id="voice-bar">
+      <div id="transcript-preview">Tap mic to speak…</div>
+      <button id="mic-btn" onclick="toggleListening()">
+        <svg id="mic-icon" viewBox="0 0 24 24" fill="white">
+          <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm-1 18.93V22h2v-2.07A9 9 0 0 0 21 11h-2a7 7 0 0 1-14 0H3a9 9 0 0 0 8 8.93z"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="modal-overlay" class="hidden" onclick="closeSettingsOutside(event)">
+  <div id="modal">
+    <div class="drag-handle"></div>
+    <h2>Settings</h2>
+    <div class="field">
+      <label>Anthropic API Key</label>
+      <input type="password" id="api-key-input" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label>AI Persona / System prompt</label>
+      <input type="text" id="persona-input" placeholder="You are a helpful assistant.">
+    </div>
+    <div class="field">
+      <label>Voice</label>
+      <select id="voice-select"></select>
+    </div>
+    <div class="field">
+      <label>Speaking rate</label>
+      <input type="range" id="rate-input" min="0.5" max="2" step="0.1" value="1" style="padding:0; border:none; background:none;">
+    </div>
+    <button id="save-btn" onclick="saveSettings()">Save</button>
+    <button id="clear-btn" onclick="clearConversation()">Clear conversation</button>
+  </div>
+</div>
+
+<script>
+let apiKey = localStorage.getItem('vai_key') || '';
+let persona = localStorage.getItem('vai_persona') || 'You are a helpful, concise voice assistant. Keep responses brief and conversational.';
+let selectedVoice = localStorage.getItem('vai_voice') || '';
+let speakRate = parseFloat(localStorage.getItem('vai_rate') || '1');
+let history = [];
+let recognition = null;
+let isListening = false;
+let currentUtterance = null;
+
+const messagesEl = document.getElementById('messages');
+const emptyEl = document.getElementById('empty');
+const micBtn = document.getElementById('mic-btn');
+const transcriptEl = document.getElementById('transcript-preview');
+const voiceBar = document.getElementById('voice-bar');
+const statusBar = document.getElementById('status-bar');
+
+// ── Voice list ──
+function populateVoices() {
+  const sel = document.getElementById('voice-select');
+  const voices = speechSynthesis.getVoices();
+  sel.innerHTML = '';
+  voices.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v.name;
+    opt.textContent = `${v.name} (${v.lang})`;
+    if (v.name === selectedVoice) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  if (!selectedVoice && voices.length) selectedVoice = voices[0].name;
+}
+speechSynthesis.onvoiceschanged = populateVoices;
+populateVoices();
+
+// ── Settings ──
+function openSettings() {
+  document.getElementById('api-key-input').value = apiKey;
+  document.getElementById('persona-input').value = persona;
+  document.getElementById('rate-input').value = speakRate;
+  populateVoices();
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+function closeSettingsOutside(e) {
+  if (e.target.id === 'modal-overlay') closeSettings();
+}
+function closeSettings() {
+  document.getElementById('modal-overlay').classList.add('hidden');
+}
+function saveSettings() {
+  apiKey = document.getElementById('api-key-input').value.trim();
+  persona = document.getElementById('persona-input').value.trim() || 'You are a helpful assistant.';
+  selectedVoice = document.getElementById('voice-select').value;
+  speakRate = parseFloat(document.getElementById('rate-input').value);
+  localStorage.setItem('vai_key', apiKey);
+  localStorage.setItem('vai_persona', persona);
+  localStorage.setItem('vai_voice', selectedVoice);
+  localStorage.setItem('vai_rate', speakRate);
+  closeSettings();
+  setStatus('Settings saved', 'ok', 2000);
+}
+function clearConversation() {
+  history = [];
+  messagesEl.innerHTML = '';
+  messagesEl.appendChild(emptyEl);
+  emptyEl.style.display = '';
+  closeSettings();
+}
+
+// ── UI helpers ──
+function setStatus(msg, type = '', duration = 0) {
+  statusBar.textContent = msg;
+  statusBar.className = type ? `${type}` : '';
+  if (duration) setTimeout(() => { statusBar.textContent = ''; statusBar.className = ''; }, duration);
+}
+
+function addMessage(role, text) {
+  emptyEl.style.display = 'none';
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.textContent = text;
+  if (role === 'ai') {
+    const playBtn = document.createElement('div');
+    playBtn.className = 'play-btn';
+    playBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> Replay`;
+    playBtn.onclick = () => speak(text);
+    div.appendChild(playBtn);
+  }
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  return div;
+}
+
+function addTyping() {
+  emptyEl.style.display = 'none';
+  const div = document.createElement('div');
+  div.className = 'msg ai typing';
+  div.innerHTML = '<div class="dots"><span></span><span></span><span></span></div>';
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  return div;
+}
+
+// ── Speech Synthesis ──
+function speak(text) {
+  if (currentUtterance) speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(text);
+  const voices = speechSynthesis.getVoices();
+  const v = voices.find(v => v.name === selectedVoice);
+  if (v) utt.voice = v;
+  utt.rate = speakRate;
+  utt.onstart = () => { voiceBar.classList.add('speaking'); setStatus('Speaking…'); };
+  utt.onend = () => { voiceBar.classList.remove('speaking'); setStatus(''); };
+  utt.onerror = () => { voiceBar.classList.remove('speaking'); };
+  currentUtterance = utt;
+  speechSynthesis.speak(utt);
+}
+
+// ── Speech Recognition ──
+function toggleListening() {
+  if (!apiKey) {
+    openSettings();
+    setStatus('Enter your API key first', 'error', 3000);
+    return;
+  }
+  if (isListening) {
+    stopListening();
+  } else {
+    startListening();
+  }
+}
+
+function startListening() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    setStatus('Speech recognition not supported in this browser', 'error', 4000);
+    return;
+  }
+  if (currentUtterance) speechSynthesis.cancel();
+  recognition = new SpeechRecognition();
+  recognition.lang = 'en-US';
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 1;
+
+  recognition.onstart = () => {
+    isListening = true;
+    micBtn.classList.add('listening');
+    voiceBar.classList.add('listening');
+    transcriptEl.textContent = 'Listening…';
+    transcriptEl.classList.remove('active');
+    setStatus('Listening…');
+  };
+
+  recognition.onresult = (e) => {
+    const interim = Array.from(e.results).map(r => r[0].transcript).join('');
+    transcriptEl.textContent = interim;
+    transcriptEl.classList.add('active');
+  };
+
+  recognition.onend = () => {
+    isListening = false;
+    micBtn.classList.remove('listening');
+    voiceBar.classList.remove('listening');
+    const final = transcriptEl.textContent;
+    if (final && final !== 'Listening…') {
+      transcriptEl.textContent = 'Tap mic to speak…';
+      transcriptEl.classList.remove('active');
+      setStatus('');
+      sendToAI(final);
+    } else {
+      transcriptEl.textContent = 'Tap mic to speak…';
+      transcriptEl.classList.remove('active');
+      setStatus('');
+    }
+  };
+
+  recognition.onerror = (e) => {
+    isListening = false;
+    micBtn.classList.remove('listening');
+    voiceBar.classList.remove('listening');
+    transcriptEl.textContent = 'Tap mic to speak…';
+    transcriptEl.classList.remove('active');
+    if (e.error !== 'no-speech' && e.error !== 'aborted') {
+      setStatus(`Mic error: ${e.error}`, 'error', 3000);
+    } else {
+      setStatus('');
+    }
+  };
+
+  recognition.start();
+}
+
+function stopListening() {
+  if (recognition) recognition.stop();
+}
+
+// ── Claude API ──
+async function sendToAI(userText) {
+  addMessage('user', userText);
+  history.push({ role: 'user', content: userText });
+
+  const typing = addTyping();
+  micBtn.classList.add('loading');
+  micBtn.disabled = true;
+  setStatus('Thinking…');
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 512,
+        system: persona,
+        messages: history.slice(-10)
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || res.statusText);
+
+    const reply = data.content?.[0]?.text || '(no response)';
+    history.push({ role: 'assistant', content: reply });
+
+    typing.remove();
+    addMessage('ai', reply);
+    speak(reply);
+    setStatus('');
+  } catch (err) {
+    typing.remove();
+    setStatus(err.message || 'Error contacting API', 'error', 5000);
+  } finally {
+    micBtn.classList.remove('loading');
+    micBtn.disabled = false;
+  }
+}
+
+// Init
+document.getElementById('persona-input') && (document.getElementById('persona-input').value = persona);
+if (!apiKey) {
+  setTimeout(() => setStatus('Tap ⚙ to add your API key', '', 0), 500);
+}
+</script>
+</body>
+</html>
